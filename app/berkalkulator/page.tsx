@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Calculator, Clock, Plus, TrendingUp, Info, Trash2 } from 'lucide-react';
 import { createClient } from "@/src/lib/utils/supabase/client";
 import { setActiveIncomePlan } from "@/lib/userPreferences";
+import { mentBevetelTerv } from "@/lib/bevetelTervek";
 
 interface SavedCalculation {
   id: string;
@@ -692,6 +693,7 @@ export default function BerkalkulatorPage() {
   };
 
   // Bevételi terv mentése a bérkalkulátor eredményei alapján
+  // Az azonos nevű meglévő tervet felülírja, nem hoz létre másolatot
   const handleSaveAsIncomePlan = async () => {
     console.log('Save as income plan button clicked');
     console.log('Current state:', { familyMember, eredmény, calculationName });
@@ -724,51 +726,27 @@ export default function BerkalkulatorPage() {
       // Teljes jövedelem számítása
       const totalIncome = monthlyIncome + additionalIncomes.reduce((sum, income) => sum + income.amount, 0);
       
-      const incomePlanData = {
-        user_id: user.id,
-        name: calculationName + " (Bérkalkulátor)",
+      const { id: savedPlanId, felulirt } = await mentBevetelTerv(user.id, {
+        name: `${calculationName.trim()} (Bérkalkulátor)`,
         description: `Automatikusan generált bevételi terv a bérkalkulátor alapján. Alapbér: ${formatCurrency(alapber)}, Nettó: ${formatCurrency(monthlyIncome)}`,
         monthly_income: monthlyIncome,
         additional_incomes: JSON.stringify(formattedAdditionalIncomes),
-        total_income: totalIncome,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
+        total_income: totalIncome
+      });
 
-      const { data, error } = await supabase
-        .from('income_plans')
-        .insert([incomePlanData])
-        .select();
-
-      if (error) {
-        console.error('Error saving income plan:', error);
-        console.error('Error details:', error.details);
-        console.error('Error hint:', error.hint);
-        console.error('Error message:', error.message);
-        alert('Hiba történt a bevételi terv mentésekor: ' + error.message);
+      // A mentett tervet aktívként állítjuk be
+      const muvelet = felulirt ? 'A meglévő, azonos nevű bevételi terv frissítve' : 'Bevételi terv sikeresen elmentve';
+      const result = await setActiveIncomePlan(user.id, savedPlanId);
+      if (result.success) {
+        alert(`${muvelet} és aktívként beállítva!`);
       } else {
-        console.log('Income plan saved:', data);
-        
-        // Az újonnan mentett tervet aktívként állítjuk be
-        if (data && data[0]) {
-          const savedPlanId = data[0].id;
-          console.log('Setting active income plan:', { userId: user.id, planId: savedPlanId });
-          const result = await setActiveIncomePlan(user.id, savedPlanId);
-          console.log('Set active income plan result:', result);
-          
-          if (result.success) {
-            alert('Bevételi terv sikeresen elmentve és aktívként beállítva!');
-          } else {
-            console.error('Failed to set active income plan:', result.error);
-            alert(`Bevételi terv elmentve, de nem sikerült aktívként beállítani. Hiba: ${result.error || 'Ismeretlen hiba'}`);
-          }
-        } else {
-          alert('Bevételi terv sikeresen elmentve!');
-        }
+        console.error('Failed to set active income plan:', result.error);
+        alert(`${muvelet}, de nem sikerült aktívként beállítani. Hiba: ${result.error || 'Ismeretlen hiba'}`);
       }
     } catch (error) {
-      console.error('Error:', error);
-      alert('Hiba történt a bevételi terv mentésekor!');
+      console.error('Hiba a bevételi terv mentésekor:', error);
+      const uzenet = (error as { message?: string } | null)?.message;
+      alert(`Hiba történt a bevételi terv mentésekor${uzenet ? `: ${uzenet}` : '!'}`);
     }
   };
 
@@ -1280,7 +1258,7 @@ export default function BerkalkulatorPage() {
                     onClick={handleSaveAsIncomePlan} 
                     className="flex-1 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white py-2 md:py-3 text-sm md:text-base font-semibold shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                     disabled={!eredmény}
-                    title="Mentés bevételi tervként a költségvetéshez"
+                    title="Mentés bevételi tervként a költségvetéshez (az azonos nevű tervet frissíti)"
                   >
                     Bevételi terv
                   </Button>

@@ -22,6 +22,7 @@ import { WALLET_CATEGORIES, WALLET_CATEGORY_MAP, OLD_SUBCATEGORY_TO_IDS, resolve
 import { fetchWalletMonthlySpending, fetchWalletAccounts, type WalletMonthlyResponse, type WalletAccount } from '@/lib/walletApi'
 import { nettoEgyenleg } from '@/lib/egyenlegValtozas'
 import { KoltsegvetesTorta } from '@/src/components/koltsegvetes/koltsegvetes-torta'
+import { BevetelTervekDialog } from '@/src/components/koltsegvetes/bevetel-tervek-dialog'
 
 interface BudgetItem {
   id: string
@@ -1159,6 +1160,18 @@ export default function KoltsegvetesPage() {
     }
   }, [incomePlans, currentUser])
 
+  // Bevételi tervek törlése után a lista és a kiválasztás frissítése
+  const bevetelTervekTorolve = useCallback((toroltIdk: string[]) => {
+    setIncomePlans(elozo => elozo.filter(plan => !toroltIdk.includes(plan.id)))
+    if (activeIncomeId && toroltIdk.includes(activeIncomeId)) {
+      setActiveIncomeId(null) // Az adatbázisban az ON DELETE SET NULL üríti
+    }
+    if (toroltIdk.includes(selectedIncomeId)) {
+      setSelectedIncomeId('')
+      setExpectedIncome(0)
+    }
+  }, [activeIncomeId, selectedIncomeId])
+
   // Költségvetés aktívvá tétele
   const setActiveBudget = useCallback(async (budgetId: string) => {
     if (!currentUser) {
@@ -1409,6 +1422,13 @@ export default function KoltsegvetesPage() {
                       Még nincsenek mentett bevételi tervek
                     </p>
                   )}
+                  <div className="mt-2">
+                    <BevetelTervekDialog
+                      tervek={incomePlans}
+                      aktivId={activeIncomeId}
+                      onTorolve={bevetelTervekTorolve}
+                    />
+                  </div>
                 </div>
                 
                 <div className="text-xs sm:text-sm text-gray-600">

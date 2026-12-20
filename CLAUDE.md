@@ -174,6 +174,10 @@ Migrációk helye: `supabase/migrations/`. Az összes tábla egybén is létreho
 - `getUserPreferences()`, `setActiveIncomePlan()`, `setActiveBudgetPlan()`
 - A bérkalkulátor és a költségvetés oldal ezzel szinkronizál.
 
+### `lib/bevetelTervek.ts`
+- `mentBevetelTerv()` — a bérkalkulátor „Bevételi terv” gombja hívja. Név szerint ment: az azonos nevű (kis-/nagybetűtől és fölös szóköztől független) tervek közül a legújabbat felülírja, új sort csak új névnél hoz létre.
+- `regebbiPeldanyok()`, `torolBevetelTerveket()` — a Költségvetés oldal „Bevételi tervek törlése” dialógusa (`src/components/koltsegvetes/bevetel-tervek-dialog.tsx`) használja. Nevenként a legújabb és az aktív terv nem számít régebbi példánynak.
+
 ### `lib/annualBudgetIntegration.ts`
 - `prepareBudgetFromAnnualPlan()` — az éves terv ismétlődő kiadásait és megtakarítási tételeit beemeli a havi költségvetésbe.
 

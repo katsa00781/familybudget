@@ -41,6 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Expo helyi állapotfájlok
+.expo/
+
 # MCP szerver
 mcp/node_modules/
 mcp/dist/

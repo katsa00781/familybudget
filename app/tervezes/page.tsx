@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/utils/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/src/components/ui/card'
 import { Input } from '@/src/components/ui/input'
@@ -197,7 +198,7 @@ function PlannedIncomesEditor({
 
 export default function TervezesPage() {
   const supabase = createClient()
-  const [currentUser, setCurrentUser] = useState<any>(null)
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [goals, setGoals] = useState<SavingsGoal[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -638,7 +639,7 @@ export default function TervezesPage() {
                 <CardContent className="text-center text-gray-500 py-12">
                   <Target size={48} className="mx-auto mb-3 text-gray-300" />
                   <p className="font-medium">Még nincsenek pénzügyi célok</p>
-                  <p className="text-sm mt-1">Kattints az „Új cél" gombra az első cél létrehozásához</p>
+                  <p className="text-sm mt-1">Kattints az „Új cél” gombra az első cél létrehozásához</p>
                 </CardContent>
               </Card>
             ) : (

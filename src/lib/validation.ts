@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 // User Profile Validation
 export const profileSchema = z.object({
-  email: z.string().email('Érvényes email címet adj meg'),
+  email: z.email('Érvényes email címet adj meg'),
   full_name: z.string().min(2, 'A név legalább 2 karakter legyen'),
   display_name: z.string().optional(),
   phone: z.string().optional(),
@@ -97,12 +97,12 @@ export const salaryCalculationSchema = z.object({
 
 // Authentication Validation
 export const loginSchema = z.object({
-  email: z.string().email('Érvényes email címet adj meg'),
+  email: z.email('Érvényes email címet adj meg'),
   password: z.string().min(6, 'A jelszó legalább 6 karakter legyen')
 });
 
 export const registerSchema = z.object({
-  email: z.string().email('Érvényes email címet adj meg'),
+  email: z.email('Érvényes email címet adj meg'),
   password: z.string().min(8, 'A jelszó legalább 8 karakter legyen'),
   confirmPassword: z.string(),
   fullName: z.string().min(2, 'A név legalább 2 karakter legyen'),

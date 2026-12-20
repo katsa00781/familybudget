@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/utils/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card'
 import { Input } from '@/src/components/ui/input'
@@ -89,7 +90,7 @@ function findAmountForMonth<T extends { name: string }>(
 
 export default function EvesKoltsegvetesPage() {
   const supabase = createClient()
-  const [currentUser, setCurrentUser] = useState<any>(null)
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   
   // Éves terv alapadatok
@@ -123,9 +124,6 @@ export default function EvesKoltsegvetesPage() {
   
   // Fix évente ismétlődő kiadások
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([])
-  
-  // Számított havi megtakarítási terv
-  const [monthlySavingsPlan, setMonthlySavingsPlan] = useState<MonthlySavingsPlan[]>([])
   
   // Mentett tervek
   const [savedPlans, setSavedPlans] = useState<AnnualBudgetPlan[]>([])
@@ -224,6 +222,7 @@ export default function EvesKoltsegvetesPage() {
 
   // Összes terv betöltése (hónap-matching), + aktív terv a fallback-hoz
   const loadActivePlanDefaults = async () => {
+    if (!currentUser) return
     try {
       const [budgetResult, incomeResult, budgetPlan, incomePlan] = await Promise.all([
         supabase.from('budget_plans').select('name, total_amount').eq('user_id', currentUser.id),
@@ -241,6 +240,7 @@ export default function EvesKoltsegvetesPage() {
   }
 
   const loadSavedPlans = async () => {
+    if (!currentUser) return
     try {
       const { data, error } = await supabase
         .from('annual_budget_plans')
@@ -359,7 +359,7 @@ export default function EvesKoltsegvetesPage() {
   }
 
   // Éves kiadás frissítése
-  const updateAnnualExpense = (id: string, field: keyof AnnualExpense, value: any) => {
+  const updateAnnualExpense = (id: string, field: keyof AnnualExpense, value: AnnualExpense[keyof AnnualExpense]) => {
     setAnnualExpenses(prev => 
       prev.map(expense => {
         if (expense.id !== id) return expense
@@ -397,7 +397,7 @@ export default function EvesKoltsegvetesPage() {
   }
 
   // Ismétlődő kiadás frissítése
-  const updateRecurringExpense = (id: string, field: keyof RecurringExpense, value: any) => {
+  const updateRecurringExpense = (id: string, field: keyof RecurringExpense, value: RecurringExpense[keyof RecurringExpense]) => {
     setRecurringExpenses(prev =>
       prev.map(expense => expense.id === id ? { ...expense, [field]: value } : expense)
     )
@@ -589,7 +589,6 @@ export default function EvesKoltsegvetesPage() {
       setMonthlyIncomes(data.monthly_incomes)
       setAnnualExpenses(data.annual_expenses)
       setRecurringExpenses(data.recurring_expenses)
-      setMonthlySavingsPlan(data.monthly_savings_plan)
       setOpeningBalance(data.opening_balance ?? 0)
       setTargetEndBalance(data.target_end_balance ?? 0)
       setMonthlyBudgetedExpenses(
@@ -616,7 +615,6 @@ export default function EvesKoltsegvetesPage() {
     setSelectedYear(newYear)
     setAnnualExpenses([])
     setRecurringExpenses([])
-    setMonthlySavingsPlan([])
     setOpeningBalance(0)
     setTargetEndBalance(0)
     setMonthlyBasis(Array(12).fill('terv'))

@@ -725,7 +725,7 @@ export default function EgyenlegFlowPage() {
             <CardContent className="space-y-3">
               {accounts.length === 0 && (
                 <p className="text-sm text-gray-400 italic text-center py-6">
-                  Nincs számla. Kattints a „Wallet frissítés" gombra az élő egyenlegek importálásához.
+                  Nincs számla. Kattints a „Wallet frissítés” gombra az élő egyenlegek importálásához.
                 </p>
               )}
               {accounts.map((acc) => {

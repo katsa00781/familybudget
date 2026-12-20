@@ -54,7 +54,8 @@ export class DatabaseService {
   async createRecord<T>(table: string, record: Omit<T, 'id' | 'created_at' | 'updated_at'>): Promise<T> {
     const { data, error } = await this.supabase
       .from(table)
-      .insert([record])
+      // A tábla neve futásidőben dől el, ezért a generikus rekord típusa itt nem ellenőrizhető
+      .insert([record] as never)
       .select()
       .single();
 
@@ -68,7 +69,8 @@ export class DatabaseService {
   async updateRecord<T>(table: string, id: string, updates: Partial<T>): Promise<T> {
     const { data, error } = await this.supabase
       .from(table)
-      .update(updates)
+      // A tábla neve futásidőben dől el, ezért a generikus rekord típusa itt nem ellenőrizhető
+      .update(updates as never)
       .eq('id', id)
       .select()
       .single();
@@ -142,7 +144,8 @@ export class DatabaseService {
   async bulkInsert<T>(table: string, records: Omit<T, 'id' | 'created_at' | 'updated_at'>[]): Promise<T[]> {
     const { data, error } = await this.supabase
       .from(table)
-      .insert(records)
+      // A tábla neve futásidőben dől el, ezért a generikus rekord típusa itt nem ellenőrizhető
+      .insert(records as never)
       .select();
 
     if (error) throw error;

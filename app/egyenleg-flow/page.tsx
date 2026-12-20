@@ -1138,7 +1138,7 @@ export default function EgyenlegFlowPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                   <XAxis dataKey="date" tick={{ fontSize: 10 }} interval="preserveStartEnd" minTickGap={30} />
                   <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${Math.round(v / 1000)}e`} width={45} />
-                  <Tooltip formatter={(v: number, n: string) => [fmt(v), accountName(n)]} labelStyle={{ fontSize: 12 }} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+                  <Tooltip formatter={(v, n) => [fmt(Number(v)), accountName(String(n))]} labelStyle={{ fontSize: 12 }} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
                   <ReferenceLine y={0} stroke="#ef4444" strokeDasharray="4 4" />
                   {trackedAccounts.map((a) => (
                     <Line key={a.id} type="monotone" dataKey={a.id} name={a.id} stroke={a.color} strokeWidth={2} dot={false} />

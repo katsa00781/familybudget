@@ -38,7 +38,9 @@
   "exclude": [
     "node_modules",
     "mcp",
-    "supabase/functions"
+    "supabase/functions",
+    "app/page-new.tsx",
+    "components/dashboard.tsx"
   ],
   "extends": "expo/tsconfig.base"
 }

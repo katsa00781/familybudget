@@ -31,6 +31,8 @@ export interface OsszevonasEredmeny {
   arelozmeny: number;
   /** Átnevezett bevásárlási statisztika sorok */
   statisztika: number;
+  /** Mentett név-aliasok (`termek_alias`, migráció 20261223_001 után) */
+  alias?: number;
 }
 
 /**

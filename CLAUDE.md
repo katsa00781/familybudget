@@ -127,7 +127,7 @@ if (!user) redirect('/login')
 | `/bevetelek` | `app/bevetelek/page.tsx` | **Terv vs. Tény** — Wallet CSV import + havi költségvetési terv összehasonlító (a régi bevételi terv UI megszűnt, funkcióját a bérkalkulátor vette át). A kategóriánkénti lista fölött terv–tény sávdiagram és a tényleges költés tortadiagramja látható (`src/components/terv-teny/terv-teny-grafikon.tsx`) |
 | `/bevasarlas` | `app/bevasarlas/page.tsx` | Bevásárlólista szerkesztés. Tétel felvétele: név (kereső), léptethető mennyiség, egység- és kategória-select; ár nem adható meg, a keresőből választott termék hozza. A tételek boltonként csoportosítva jelennek meg (`items[].store_name`, ábécérendben, a bolt nélküliek a végén) |
 | `/bevasarlas-quick` | `app/bevasarlas-quick/page.tsx` | Gyors checklist mód |
-| `/termekek` | `app/termekek/page.tsx` | Termékadatbázis. A soronkénti **Összevonás** gombbal az eltérő néven bevitt, azonos termékek beolvaszthatók egy megtartott termékbe (`termekek_osszevonasa` RPC, `lib/termekOsszevonas.ts`). **Költés-elemzés** a `shopping_statistics` táblából (`lib/termekKoltes.ts`): választható időszak (alapból 90 nap), a táblában költés / vásárlásszám / változás oszlopok és ezek szerinti rendezés. Fölötte összefoglaló (`src/components/termekek/koltes-osszefoglalo.tsx`): a költés 80%-át adó termékek (Pareto), a gyakran vett és az előző, azonos hosszú időszakhoz képest drágábbá vált termékek; a névre kattintva a tábla arra szűr. A termék-sor a költéshez `név + bolt` kulccsal illeszkedik |
+| `/termekek` | `app/termekek/page.tsx` | Termékadatbázis. A soronkénti **Összevonás** gombbal az eltérő néven bevitt, azonos termékek beolvaszthatók egy megtartott termékbe (`termekek_osszevonasa` RPC, `lib/termekOsszevonas.ts`). A **Duplikátumok** gomb (`src/components/termekek/duplikatum-kereso-dialog.tsx`, `lib/termekDuplikatum.ts`) boltonként csoportosítja az azonos kulcsú („biztos”) és a nagyon hasonló nevű („valószínű”) termékeket; a biztosak egyszerre is összevonhatók, a „Nem duplikátum” jelölés `localStorage`-ban él. A JSON import a tanult aliasokat (`termek_alias`) is feloldja. **Költés-elemzés** a `shopping_statistics` táblából (`lib/termekKoltes.ts`): választható időszak (alapból 90 nap), a táblában költés / vásárlásszám / változás oszlopok és ezek szerinti rendezés. Fölötte összefoglaló (`src/components/termekek/koltes-osszefoglalo.tsx`): a költés 80%-át adó termékek (Pareto), a gyakran vett és az előző, azonos hosszú időszakhoz képest drágábbá vált termékek; a névre kattintva a tábla arra szűr. A termék-sor a költéshez `név + bolt` kulccsal illeszkedik |
 | `/statisztika` | `app/statisztika/page.tsx` | Bevásárlási statisztikák (idő/kategória/termék/bolt szerinti elemzés) |
 | `/arfigyeles` | `app/arfigyeles/page.tsx` | Árváltozás riasztások. Árat csak **azonos boltban és azonos mértékegységben, egységárban** (Ft/kg, Ft/l, Ft/db, Ft/csomag) vet össze (`lib/egysegar.ts`); ugyanaz a termék boltonként külön sorban jelenhet meg. A termék ártörténete (`src/components/arfigyeles/ar-tortenet-dialog.tsx`) grafikonon jelenik meg; a bejegyzések szerkeszthetők és törölhetők (hibás OCR ár), és akciósnak jelölhetők. Az akciós ár nem számít árváltozásnak. A termék átnevezhető, és az eltérő néven bevitt, valójában azonos termékek összevonhatók (a hasonló neveket felajánlja) |
 | `/inflacio` | `app/inflacio/page.tsx` | Inflációs trendek |
@@ -149,6 +149,7 @@ A Supabase minden táblán **Row Level Security (RLS)** van engedélyezve. A `au
 | `egyenleg_pillanatkep` | Havi számlaegyenleg-mentés (accounts JSONB, migráció `20261101_001`); csak az Edge Function írja, a kliens csak olvassa |
 | `shopping_lists` | Bevásárlólisták (items JSONB) |
 | `products` | Termékadatbázis. **Boltonként** külön sor (egyedi index: `user_id + bolt + lower(name) + unit`). Hivatkozzák: `product_price_history`, `recipe_ingredients`, `meal_plan_entries` (`product_id`), valamint a `shopping_lists.items[].product_id` (JSONB). Összevonás: a `termekek_osszevonasa()` RPC (migráció `20261106_003`) egy tranzakcióban átirányítja a hivatkozásokat |
+| `termek_alias` | Tanult név-aliasok (migráció `20261223_001`): `(user_id, alias_kulcs, bolt)` → `product_id`, `bolt = ''` = bármely bolt. A `termekek_osszevonasa()` minden forrás régi nevét aliasként menti, a beolvasztott sorra mutató aliasokat átirányítja. Az import és a mobil OCR ebből oldja fel a blokk-nevet. Családi (`is_family_peer`) RLS is van rajta |
 | `product_price_history` | Árkövetési adatok. Az `akcios` jelölésű sorok (migráció `20261106_002`) kimaradnak a változás-, infláció- és statisztika-számításból |
 | `user_preferences` | Aktív income/budget plan ID-k |
 
@@ -177,6 +178,13 @@ Migrációk helye: `supabase/migrations/`. Az összes tábla egybén is létreho
 ### `lib/bevetelTervek.ts`
 - `mentBevetelTerv()` — a bérkalkulátor „Bevételi terv” gombja hívja. Név szerint ment: az azonos nevű (kis-/nagybetűtől és fölös szóköztől független) tervek közül a legújabbat felülírja, új sort csak új névnél hoz létre.
 - `regebbiPeldanyok()`, `torolBevetelTerveket()` — a Költségvetés oldal „Bevételi tervek törlése” dialógusa (`src/components/koltsegvetes/bevetel-tervek-dialog.tsx`) használja. Nevenként a legújabb és az aktív terv nem számít régebbi példánynak.
+
+### `lib/termekAlias.ts`
+- `termekNevKulcs()` — normalizált névkulcs (kisbetű, magyar ékezetek nélkül, csak `[a-z0-9]`). **Másolatai:** az SQL `termek_nev_kulcs()` (migráció `20261223_001`) és a mobil app — a szabályt mindhárom helyen együtt kell módosítani.
+- `aliasokBetoltese()`, `aliasFeloldas()` (előbb a bolt-specifikus, aztán a `''` boltú alias), `aliasMentes()`.
+
+### `lib/termekDuplikatum.ts`
+- `duplikatumCsoportok()` — boltonként union-find: azonos kulcs + azonos egység = „biztos”; `nevHasonlosag() ≥ 0,85` azonos kiszerelés-számokkal, vagy azonos kulcs eltérő egységgel = „valószínű”. A javasolt cél a legtöbb ár-bejegyzésű tag.
 
 ### `lib/termekKoltes.ts`
 - `lekerTermekKoltesSorok()` — `shopping_statistics` sorok **lapozva** (1000-es lapok), az előző összehasonlító időszakkal együtt.

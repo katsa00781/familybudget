@@ -13,6 +13,9 @@ import {
   type TermekKoltes,
 } from '@/lib/termekKoltes'
 import { KoltesOsszefoglalo } from '@/src/components/termekek/koltes-osszefoglalo'
+import { DuplikatumKeresoDialog } from '@/src/components/termekek/duplikatum-kereso-dialog'
+import { duplikatumCsoportok, nemDuplikatumBetoltes } from '@/lib/termekDuplikatum'
+import { aliasFeloldas, aliasokBetoltese } from '@/lib/termekAlias'
 import { Checkbox } from '@/src/components/ui/checkbox'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card'
 import { Input } from '@/src/components/ui/input'
@@ -20,7 +23,7 @@ import { Button } from '@/src/components/ui/button'
 import { Badge } from '@/src/components/ui/badge'
 import { Textarea } from '@/src/components/ui/textarea'
 import {
-  Package, Upload, Search, Edit, Trash2, QrCode, Store, Coins, Merge
+  Package, Upload, Search, Edit, Trash2, QrCode, Store, Coins, Merge, CopyCheck
 } from 'lucide-react'
 import { TermekOsszevonasDialog } from '@/src/components/termekek/termek-osszevonas-dialog'
 import { toast } from 'sonner'
@@ -141,6 +144,16 @@ export default function TermekekPage() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   // Összevonás: a megtartandó (cél) termék
   const [osszevonasCel, setOsszevonasCel] = useState<Product | null>(null)
+  // Duplikátum-kereső
+  const [duplikatumNyitva, setDuplikatumNyitva] = useState(false)
+  const [nemDuplikatum, setNemDuplikatum] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    setNemDuplikatum(nemDuplikatumBetoltes())
+  }, [])
+  const duplikatumDb = useMemo(
+    () => duplikatumCsoportok(products, new Map(), nemDuplikatum).length,
+    [products, nemDuplikatum]
+  )
   
   const supabase = createClient()
 
@@ -358,6 +371,11 @@ export default function TermekekPage() {
 
       if (fetchError) throw fetchError
 
+      // Tanult név-aliasok (termek_alias): a korábban összevont / párosított régi nevek a
+      // megmaradt termékre oldódnak fel, így az import nem hoz létre újra duplikátumot.
+      const aliasok = await aliasokBetoltese(currentUser.id)
+      const termekIdSzerint = new Map((existingProducts ?? []).map((p) => [p.id as string, p]))
+
       const productsToInsert: Array<{
         user_id: string;
         name: string;
@@ -448,10 +466,15 @@ export default function TermekekPage() {
         const productPrice = item.price || item.ar || null
         const productUnit = item.unit || item.egyseg || 'db'
 
+        // Alias-feloldás: ha a név egy tanult aliasa egy meglévő terméknek, annak a nevét használjuk
+        const aliasId = aliasFeloldas(productName, productStoreName, aliasok)
+        const aliasTermek = aliasId ? termekIdSzerint.get(aliasId) : undefined
+        const kanonikusNev: string = aliasTermek?.name ?? productName
+
         // ÚJ: MINDEN terméket hozzáadunk a statisztikához (árral rendelkezőket)
         if (productPrice && productPrice > 0) {
           allItemsForStats.push({
-            name: productName,
+            name: kanonikusNev,
             brand: productBrand,
             category: productCategory,
             store_name: productStoreName,
@@ -471,7 +494,12 @@ export default function TermekekPage() {
           }
         }
 
-        // 2. Név + márka alapú ellenőrzés (ha vonalkód nem talált)
+        // 2. Tanult alias alapján
+        if (!existingId && aliasTermek) {
+          existingId = aliasTermek.id
+        }
+
+        // 3. Név + márka alapú ellenőrzés (ha vonalkód és alias sem talált)
         const nameKey = normalizeKey(productName, productBrand)
         if (!existingId && existingProductsSet.has(nameKey)) {
           existingId = existingProductsIdMap.get(nameKey)
@@ -481,7 +509,7 @@ export default function TermekekPage() {
           if (productPrice && productPrice > 0) {
             productsToUpdate.push({
               id: existingId,
-              name: productName,
+              name: kanonikusNev,
               price: productPrice,
               category: productCategory,
               store_name: productStoreName,
@@ -819,9 +847,19 @@ export default function TermekekPage() {
           <div className="lg:col-span-2">
             <Card className="bg-white shadow-lg border-0">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex flex-wrap items-center gap-2">
                   <Package size={20} className="text-green-600" />
                   Termékek ({filteredProducts.length})
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ml-auto"
+                    onClick={() => setDuplikatumNyitva(true)}
+                    title="Azonos vagy nagyon hasonló nevű termékek keresése és összevonása"
+                  >
+                    <CopyCheck size={14} className="mr-1" />
+                    Duplikátumok ({duplikatumDb})
+                  </Button>
                 </CardTitle>
                 <CardDescription>
                   Kezeld a termékeidet, árait és vonalkódjait. Az eltérő néven bevitt, azonos termékeket
@@ -1011,6 +1049,20 @@ export default function TermekekPage() {
           osszesTermek={products}
           onClose={() => setOsszevonasCel(null)}
           onKesz={loadProducts}
+        />
+
+        {/* Duplikátum-kereső */}
+        <DuplikatumKeresoDialog
+          open={duplikatumNyitva}
+          onClose={() => {
+            setDuplikatumNyitva(false)
+            loadKoltes()
+          }}
+          userId={currentUser?.id ?? null}
+          termekek={products}
+          nemDuplikatum={nemDuplikatum}
+          setNemDuplikatum={setNemDuplikatum}
+          onValtozas={loadProducts}
         />
 
         {/* Szerkesztési dialog */}

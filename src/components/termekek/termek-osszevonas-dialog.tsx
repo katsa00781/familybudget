@@ -185,8 +185,8 @@ export function TermekOsszevonasDialog({ cel, osszesTermek, onClose, onKesz }: T
                       </p>
                       <p className="text-xs text-gray-500">
                         {elonezet[t.id] === 'beolvad'
-                          ? 'Azonos bolt és egység: a sor törlődik, a hivatkozásai (ártörténet, receptek, menü, bevásárlólisták) a megmaradó termékre kerülnek; a frissebb ár marad.'
-                          : 'Más bolt vagy egység: külön sorként megmarad, csak a nevét és kategóriáját kapja meg.'}
+                          ? 'Azonos bolt: a sor törlődik (eltérő egységnél is), a hivatkozásai (ártörténet, receptek, menü, bevásárlólisták) a megmaradó termékre kerülnek; azonos egységnél a frissebb ár marad.'
+                          : 'Más bolt: külön sorként megmarad, csak a nevét és kategóriáját kapja meg.'}
                       </p>
                     </div>
                   </div>

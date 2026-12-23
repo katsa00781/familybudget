@@ -148,7 +148,7 @@ A Supabase minden táblán **Row Level Security (RLS)** van engedélyezve. A `au
 | `egyenleg_flow` | Napi egyenleg-előrejelző terv (accounts + events JSONB, migráció `20260628_001`) |
 | `egyenleg_pillanatkep` | Havi számlaegyenleg-mentés (accounts JSONB, migráció `20261101_001`); csak az Edge Function írja, a kliens csak olvassa |
 | `shopping_lists` | Bevásárlólisták (items JSONB) |
-| `products` | Termékadatbázis. **Boltonként** külön sor (egyedi index: `user_id + bolt + lower(name) + unit`). Hivatkozzák: `product_price_history`, `recipe_ingredients`, `meal_plan_entries` (`product_id`), valamint a `shopping_lists.items[].product_id` (JSONB). Összevonás: a `termekek_osszevonasa()` RPC (migráció `20261106_003`) egy tranzakcióban átirányítja a hivatkozásokat |
+| `products` | Termékadatbázis. **Boltonként** külön sor (egyedi index: `user_id + bolt + lower(name) + unit`). Hivatkozzák: `product_price_history`, `recipe_ingredients`, `meal_plan_entries` (`product_id`), valamint a `shopping_lists.items[].product_id` (JSONB). Összevonás: a `termekek_osszevonasa()` RPC (migráció `20261106_003`, utoljára `20261223_002`) egy tranzakcióban átirányítja a hivatkozásokat. Azonos boltban **egységtől függetlenül** beolvaszt (a mérlegelt „1,01 kg” / „kg” ugyanaz), más boltban csak átnevez; az ár csak azonos egységnél íródik felül. Kliensoldali másolata: `osszevonasElonezet()` (`lib/termekOsszevonas.ts`) |
 | `termek_alias` | Tanult név-aliasok (migráció `20261223_001`): `(user_id, alias_kulcs, bolt)` → `product_id`, `bolt = ''` = bármely bolt. A `termekek_osszevonasa()` minden forrás régi nevét aliasként menti, a beolvasztott sorra mutató aliasokat átirányítja. Az import és a mobil OCR ebből oldja fel a blokk-nevet. Családi (`is_family_peer`) RLS is van rajta |
 | `product_price_history` | Árkövetési adatok. Az `akcios` jelölésű sorok (migráció `20261106_002`) kimaradnak a változás-, infláció- és statisztika-számításból |
 | `user_preferences` | Aktív income/budget plan ID-k |
@@ -184,7 +184,7 @@ Migrációk helye: `supabase/migrations/`. Az összes tábla egybén is létreho
 - `aliasokBetoltese()`, `aliasFeloldas()` (előbb a bolt-specifikus, aztán a `''` boltú alias), `aliasMentes()`.
 
 ### `lib/termekDuplikatum.ts`
-- `duplikatumCsoportok()` — boltonként union-find: azonos kulcs + azonos egység = „biztos”; `nevHasonlosag() ≥ 0,85` azonos kiszerelés-számokkal, vagy azonos kulcs eltérő egységgel = „valószínű”. A javasolt cél a legtöbb ár-bejegyzésű tag.
+- `duplikatumCsoportok()` — boltonként union-find: azonos kulcs + azonos egység = „biztos”; `nevHasonlosag() ≥ 0,85` azonos kiszerelés-számokkal, vagy azonos kulcs eltérő egységgel = „valószínű”. A javasolt cél a legtöbb ár-bejegyzésű tag, döntetlennél a számot nem tartalmazó egységű (`kg`, `db`).
 
 ### `lib/termekKoltes.ts`
 - `lekerTermekKoltesSorok()` — `shopping_statistics` sorok **lapozva** (1000-es lapok), az előző összehasonlító időszakkal együtt.

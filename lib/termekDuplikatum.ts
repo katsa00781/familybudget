@@ -9,7 +9,8 @@ import type { OsszevonhatoTermek } from '@/lib/termekOsszevonas'
  *  - **biztos**: azonos normalizált névkulcs (`termekNevKulcs`) ÉS azonos egység — pl.
  *    „Csirkecomb filé” / „Csirkecombfilé”. Ezek egy kattintással összevonhatók.
  *  - **valószínű**: hasonló név (`nevHasonlosag` ≥ küszöb) azonos kiszerelés-számokkal, vagy azonos
- *    kulcs eltérő egységgel. Ezeket egyenként kell jóváhagyni.
+ *    kulcs eltérő egységgel. Ezeket egyenként kell jóváhagyni. Az összevonás azonos boltban
+ *    egységtől függetlenül beolvaszt (migráció 20261223_002).
  */
 
 export const VALOSZINU_KUSZOB = 0.85
@@ -112,12 +113,18 @@ export function duplikatumCsoportok(
 
   const hasznalatDb = (t: OsszevonhatoTermek) => hasznalat.get(t.name.toLowerCase()) ?? 0
   const ido = (t: OsszevonhatoTermek) => (t.last_seen_at ? Date.parse(t.last_seen_at) : 0)
+  // Mérlegelt súly („1,01 kg”, „0.630 kg × 399 Ft/kg”) helyett az egyszerű egység („kg”) legyen a cél
+  const egyszeruEgyseg = (t: OsszevonhatoTermek) => (/\d/.test(t.unit) ? 0 : 1)
 
   const csoportok: DuplikatumCsoport[] = []
   csoportTagok.forEach((tagok, g) => {
     if (tagok.length < 2) return
     const rendezett = [...tagok].sort(
-      (a, b) => hasznalatDb(b) - hasznalatDb(a) || ido(b) - ido(a) || a.name.localeCompare(b.name, 'hu')
+      (a, b) =>
+        hasznalatDb(b) - hasznalatDb(a) ||
+        egyszeruEgyseg(b) - egyszeruEgyseg(a) ||
+        ido(b) - ido(a) ||
+        a.name.localeCompare(b.name, 'hu')
     )
     csoportok.push({
       azonosito: rendezett.map((t) => t.id).sort().join('|'),

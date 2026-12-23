@@ -1,6 +1,6 @@
 // Termékadatbázis (products) – termékek összevonása
 // A tényleges művelet a `termekek_osszevonasa` adatbázis-függvényben fut egy tranzakcióban
-// (migráció 20261106_003). Itt csak a hívás és a kliensoldali előnézet van.
+// (migráció 20261106_003, utoljára 20261223_002). Itt csak a hívás és a kliensoldali előnézet van.
 
 import { createClient } from '@/lib/utils/supabase/client';
 
@@ -23,9 +23,9 @@ export type OsszevonasModja = 'beolvad' | 'atnevezodik';
 
 export interface OsszevonasEredmeny {
   cel_nev: string;
-  /** Más bolt/egység miatt külön sorként megmaradt, csak átnevezett termékek */
+  /** Más bolt miatt külön sorként megmaradt, csak átnevezett termékek */
   atnevezett: number;
-  /** Azonos bolt + egység miatt beolvasztott (törölt) termékek */
+  /** Azonos bolt miatt (egységtől függetlenül) beolvasztott (törölt) termékek */
   beolvasztott: number;
   /** Átnevezett ártörténet-bejegyzések */
   arelozmeny: number;
@@ -36,8 +36,8 @@ export interface OsszevonasEredmeny {
 }
 
 /**
- * Előnézet: melyik forrás olvad be egy meglévő sorba (azonos bolt + egység a cél nevével),
- * és melyik csak átneveződik. Lépésről lépésre ugyanazt szimulálja, mint a
+ * Előnézet: melyik forrás olvad be egy meglévő sorba (azonos bolt a cél nevével — az egység
+ * nem számít, migráció 20261223_002), és melyik csak átneveződik (más boltban, ahol még nincs ilyen nevű sor). Lépésről lépésre ugyanazt szimulálja, mint a
  * `termekek_osszevonasa` adatbázis-függvény (sorrend: legfrissebb `last_seen_at` előbb).
  */
 export const osszevonasElonezet = (
@@ -46,9 +46,9 @@ export const osszevonasElonezet = (
   osszesTermek: OsszevonhatoTermek[]
 ): Record<string, OsszevonasModja> => {
   const celNevKicsi = cel.name.toLowerCase();
-  // A tábla szimulált állapota: id → (bolt, kisbetűs név, egység)
+  // A tábla szimulált állapota: id → (bolt, kisbetűs név)
   const sorok = new Map(
-    osszesTermek.map((t) => [t.id, { bolt: t.store_name ?? '', nev: t.name.toLowerCase(), egyseg: t.unit }])
+    osszesTermek.map((t) => [t.id, { bolt: (t.store_name ?? '').trim(), nev: t.name.toLowerCase() }])
   );
 
   const ido = (t: OsszevonhatoTermek, mezo: 'last_seen_at' | 'created_at') => {
@@ -61,16 +61,16 @@ export const osszevonasElonezet = (
 
   const eredmeny: Record<string, OsszevonasModja> = {};
   sorrend.forEach((f) => {
-    const bolt = f.store_name ?? '';
+    const bolt = (f.store_name ?? '').trim();
     const utkozik = [...sorok.entries()].some(
-      ([id, s]) => id !== f.id && s.bolt === bolt && s.nev === celNevKicsi && s.egyseg === f.unit
+      ([id, s]) => id !== f.id && s.bolt === bolt && s.nev === celNevKicsi
     );
     if (utkozik) {
       eredmeny[f.id] = 'beolvad';
       sorok.delete(f.id);
     } else {
       eredmeny[f.id] = 'atnevezodik';
-      sorok.set(f.id, { bolt, nev: celNevKicsi, egyseg: f.unit });
+      sorok.set(f.id, { bolt, nev: celNevKicsi });
     }
   });
   return eredmeny;

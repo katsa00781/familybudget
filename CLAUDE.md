@@ -127,7 +127,7 @@ if (!user) redirect('/login')
 | `/bevetelek` | `app/bevetelek/page.tsx` | **Terv vs. Tény** — Wallet CSV import + havi költségvetési terv összehasonlító (a régi bevételi terv UI megszűnt, funkcióját a bérkalkulátor vette át). A kategóriánkénti lista fölött terv–tény sávdiagram és a tényleges költés tortadiagramja látható (`src/components/terv-teny/terv-teny-grafikon.tsx`) |
 | `/bevasarlas` | `app/bevasarlas/page.tsx` | Bevásárlólista szerkesztés. Tétel felvétele: név (kereső), léptethető mennyiség, egység- és kategória-select; ár nem adható meg, a keresőből választott termék hozza. A tételek boltonként csoportosítva jelennek meg (`items[].store_name`, ábécérendben, a bolt nélküliek a végén) |
 | `/bevasarlas-quick` | `app/bevasarlas-quick/page.tsx` | Gyors checklist mód |
-| `/termekek` | `app/termekek/page.tsx` | Termékadatbázis. A soronkénti **Összevonás** gombbal az eltérő néven bevitt, azonos termékek beolvaszthatók egy megtartott termékbe (`termekek_osszevonasa` RPC, `lib/termekOsszevonas.ts`) |
+| `/termekek` | `app/termekek/page.tsx` | Termékadatbázis. A soronkénti **Összevonás** gombbal az eltérő néven bevitt, azonos termékek beolvaszthatók egy megtartott termékbe (`termekek_osszevonasa` RPC, `lib/termekOsszevonas.ts`). **Költés-elemzés** a `shopping_statistics` táblából (`lib/termekKoltes.ts`): választható időszak (alapból 90 nap), a táblában költés / vásárlásszám / változás oszlopok és ezek szerinti rendezés. Fölötte összefoglaló (`src/components/termekek/koltes-osszefoglalo.tsx`): a költés 80%-át adó termékek (Pareto), a gyakran vett és az előző, azonos hosszú időszakhoz képest drágábbá vált termékek; a névre kattintva a tábla arra szűr. A termék-sor a költéshez `név + bolt` kulccsal illeszkedik |
 | `/statisztika` | `app/statisztika/page.tsx` | Bevásárlási statisztikák (idő/kategória/termék/bolt szerinti elemzés) |
 | `/arfigyeles` | `app/arfigyeles/page.tsx` | Árváltozás riasztások. Árat csak **azonos boltban és azonos mértékegységben, egységárban** (Ft/kg, Ft/l, Ft/db, Ft/csomag) vet össze (`lib/egysegar.ts`); ugyanaz a termék boltonként külön sorban jelenhet meg. A termék ártörténete (`src/components/arfigyeles/ar-tortenet-dialog.tsx`) grafikonon jelenik meg; a bejegyzések szerkeszthetők és törölhetők (hibás OCR ár), és akciósnak jelölhetők. Az akciós ár nem számít árváltozásnak. A termék átnevezhető, és az eltérő néven bevitt, valójában azonos termékek összevonhatók (a hasonló neveket felajánlja) |
 | `/inflacio` | `app/inflacio/page.tsx` | Inflációs trendek |
@@ -177,6 +177,11 @@ Migrációk helye: `supabase/migrations/`. Az összes tábla egybén is létreho
 ### `lib/bevetelTervek.ts`
 - `mentBevetelTerv()` — a bérkalkulátor „Bevételi terv” gombja hívja. Név szerint ment: az azonos nevű (kis-/nagybetűtől és fölös szóköztől független) tervek közül a legújabbat felülírja, új sort csak új névnél hoz létre.
 - `regebbiPeldanyok()`, `torolBevetelTerveket()` — a Költségvetés oldal „Bevételi tervek törlése” dialógusa (`src/components/koltsegvetes/bevetel-tervek-dialog.tsx`) használja. Nevenként a legújabb és az aktív terv nem számít régebbi példánynak.
+
+### `lib/termekKoltes.ts`
+- `lekerTermekKoltesSorok()` — `shopping_statistics` sorok **lapozva** (1000-es lapok), az előző összehasonlító időszakkal együtt.
+- `osszesitTermekKoltes()` — termékenként (`termekKulcs`, boltok összevonva) és termék+boltonként (`termekBoltKulcs`) összesít: költés, vásárlási napok, havi átlag, részesedés, változás az előző időszakhoz.
+- `paretoTermekek()`, `gyakoriTermekek()`, `novekvoTermekek()` — a jelzések; a küszöbök a fájl tetején konstansok (`PARETO_ARANY`, `GYAKORI_*`, `NOVEKVO_*`).
 
 ### `lib/annualBudgetIntegration.ts`
 - `prepareBudgetFromAnnualPlan()` — az éves terv ismétlődő kiadásait és megtakarítási tételeit beemeli a havi költségvetésbe.

@@ -3,6 +3,17 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { createClient } from '@/lib/utils/supabase/client'
 import { savePriceHistory } from '@/lib/priceHistory'
+import {
+  idoszakHatarok,
+  lekerTermekKoltesSorok,
+  osszesitTermekKoltes,
+  termekBoltKulcs,
+  type IdoszakNapok,
+  type KoltesSor,
+  type TermekKoltes,
+} from '@/lib/termekKoltes'
+import { KoltesOsszefoglalo } from '@/src/components/termekek/koltes-osszefoglalo'
+import { Checkbox } from '@/src/components/ui/checkbox'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card'
 import { Input } from '@/src/components/ui/input'
 import { Button } from '@/src/components/ui/button'
@@ -72,6 +83,16 @@ const CATEGORIES = [
 
 const UNITS = ['db', 'kg', 'g', 'l', 'ml', 'csomag', 'doboz', 'üveg', 'tasak']
 
+const IDOSZAKOK: { ertek: string; napok: IdoszakNapok; cimke: string }[] = [
+  { ertek: '30', napok: 30, cimke: 'Utolsó 30 nap' },
+  { ertek: '90', napok: 90, cimke: 'Utolsó 90 nap' },
+  { ertek: '180', napok: 180, cimke: 'Utolsó 6 hónap' },
+  { ertek: '365', napok: 365, cimke: 'Utolsó 1 év' },
+  { ertek: 'osszes', napok: null, cimke: 'Teljes időszak' },
+]
+
+type Rendezes = 'koltes' | 'gyakorisag' | 'novekedes' | 'legujabb' | 'nev'
+
 const STORES = [
   'Tesco', 'Auchan', 'Spar', 'CBA', 'Reál', 'Penny Market', 'Lidl', 'Aldi', 
   'Metro', 'Interspar', 'Coop', 'Match', 'Egyéb'
@@ -81,13 +102,19 @@ export default function TermekekPage() {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [products, setProducts] = useState<Product[]>([])
-  const [filteredProducts, setFilteredProducts] = useState<Product[]>([])
   const [migrationWarning, setMigrationWarning] = useState(false)
   
   // Szűrők
   const [searchTerm, setSearchTerm] = useState('')
   const [filterCategory, setFilterCategory] = useState<string>('all')
   const [filterStore, setFilterStore] = useState<string>('all')
+  const [idoszak, setIdoszak] = useState<string>('90')
+  const [rendezes, setRendezes] = useState<Rendezes>('koltes')
+  const [csakVasarolt, setCsakVasarolt] = useState(false)
+
+  // Költés-adat (shopping_statistics) az időszakra + az előző, azonos hosszú időszakra
+  const [koltesSorok, setKoltesSorok] = useState<KoltesSor[]>([])
+  const [koltesBetoltes, setKoltesBetoltes] = useState(false)
 
   // A kategória/bolt szűrők a ténylegesen betöltött termékekből származnak, nem a fix
   // CATEGORIES/STORES listából — az OCR (telefonos app) szabad szöveges kategóriát ment
@@ -149,7 +176,6 @@ export default function TermekekPage() {
       }
       
       setProducts(data || [])
-      setFilteredProducts(data || [])
     } catch (error) {
       console.error('Hiba a termékek betöltésekor:', error)
       toast.error('Hiba történt a termékek betöltésekor!')
@@ -163,16 +189,49 @@ export default function TermekekPage() {
     }
   }, [currentUser, loadProducts])
 
-  // Szűrés
+  const idoszakAdat = IDOSZAKOK.find((i) => i.ertek === idoszak) ?? IDOSZAKOK[1]
+
+  // Költés-sorok betöltése (időszakváltáskor újra)
+  const loadKoltes = useCallback(async () => {
+    if (!currentUser) return
+    try {
+      setKoltesBetoltes(true)
+      const { elozoKezdet } = idoszakHatarok(idoszakAdat.napok)
+      setKoltesSorok(await lekerTermekKoltesSorok(currentUser.id, elozoKezdet))
+    } catch (error) {
+      console.error('Hiba a költés-adatok betöltésekor:', error)
+      toast.error('Hiba történt a költés-adatok betöltésekor!')
+    } finally {
+      setKoltesBetoltes(false)
+    }
+  }, [currentUser, idoszakAdat.napok])
+
   useEffect(() => {
+    loadKoltes()
+  }, [loadKoltes])
+
+  const koltesOsszesites = useMemo(
+    () => osszesitTermekKoltes(koltesSorok, idoszakAdat.napok),
+    [koltesSorok, idoszakAdat.napok]
+  )
+
+  const termekKoltese = useCallback(
+    (product: Product): TermekKoltes | undefined =>
+      koltesOsszesites.termekBoltonkent.get(termekBoltKulcs(product.name, product.store_name)),
+    [koltesOsszesites]
+  )
+
+  // Szűrés és rendezés
+  const filteredProducts = useMemo(() => {
     let filtered = products
 
     if (searchTerm) {
+      const kereses = searchTerm.toLowerCase()
       filtered = filtered.filter(product =>
-        product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        product.brand?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        product.name.toLowerCase().includes(kereses) ||
+        product.brand?.toLowerCase().includes(kereses) ||
         product.barcode?.includes(searchTerm) ||
-        product.sku?.toLowerCase().includes(searchTerm.toLowerCase())
+        product.sku?.toLowerCase().includes(kereses)
       )
     }
 
@@ -184,8 +243,38 @@ export default function TermekekPage() {
       filtered = filtered.filter(product => product.store_name === filterStore)
     }
 
-    setFilteredProducts(filtered)
-  }, [products, searchTerm, filterCategory, filterStore])
+    if (csakVasarolt) {
+      filtered = filtered.filter(product => (termekKoltese(product)?.osszKoltes ?? 0) > 0)
+    }
+
+    const koltes = (p: Product) => termekKoltese(p)?.osszKoltes ?? 0
+    const rendezett = [...filtered]
+    switch (rendezes) {
+      case 'koltes':
+        rendezett.sort((a, b) => koltes(b) - koltes(a) || a.name.localeCompare(b.name, 'hu'))
+        break
+      case 'gyakorisag':
+        rendezett.sort(
+          (a, b) =>
+            (termekKoltese(b)?.vasarlasDb ?? 0) - (termekKoltese(a)?.vasarlasDb ?? 0) || koltes(b) - koltes(a)
+        )
+        break
+      case 'novekedes':
+        rendezett.sort(
+          (a, b) =>
+            (termekKoltese(b)?.valtozasSzazalek ?? -Infinity) - (termekKoltese(a)?.valtozasSzazalek ?? -Infinity) ||
+            koltes(b) - koltes(a)
+        )
+        break
+      case 'nev':
+        rendezett.sort((a, b) => a.name.localeCompare(b.name, 'hu'))
+        break
+      case 'legujabb':
+        // a betöltés már created_at szerint csökkenő
+        break
+    }
+    return rendezett
+  }, [products, searchTerm, filterCategory, filterStore, csakVasarolt, rendezes, termekKoltese])
 
   // Termék frissítése
   const updateProduct = async (product: Product) => {
@@ -542,6 +631,7 @@ export default function TermekekPage() {
       setJsonInput('')
       setShowJsonDialog(false)
       loadProducts()
+      loadKoltes()
     } catch (error) {
       console.error('Hiba az importáláskor:', error)
       toast.error('Hiba történt az importálás során! Ellenőrizd a JSON formátumot.')
@@ -623,6 +713,27 @@ export default function TermekekPage() {
           <p className="text-lg">
             Kezeld a termékeket, árakat és vonalkódokat. Későbbi mobilalkalmazás integráció támogatásával.
           </p>
+        </div>
+
+        {/* Költés-összefoglaló: mire megy el a legtöbb, mire figyelj */}
+        <div className="mb-6">
+          {koltesBetoltes && koltesSorok.length === 0 ? (
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
+              Költés-adatok betöltése…
+            </div>
+          ) : (
+            <KoltesOsszefoglalo
+              osszesites={koltesOsszesites}
+              idoszakCimke={idoszakAdat.cimke}
+              osszevetheto={idoszakAdat.napok !== null}
+              onTermekValaszt={(nev) => {
+                setSearchTerm(nev)
+                setFilterCategory('all')
+                setFilterStore('all')
+                setCsakVasarolt(false)
+              }}
+            />
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -756,6 +867,39 @@ export default function TermekekPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 -mt-2 items-center">
+                  <Select value={idoszak} onValueChange={setIdoszak}>
+                    <SelectTrigger aria-label="Költés időszaka">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {IDOSZAKOK.map((i) => (
+                        <SelectItem key={i.ertek} value={i.ertek}>
+                          {i.cimke}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={rendezes} onValueChange={(v) => setRendezes(v as Rendezes)}>
+                    <SelectTrigger aria-label="Rendezés">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="koltes">Legtöbb költés elöl</SelectItem>
+                      <SelectItem value="gyakorisag">Leggyakoribb vásárlás elöl</SelectItem>
+                      <SelectItem value="novekedes">Legnagyobb növekedés elöl</SelectItem>
+                      <SelectItem value="legujabb">Legújabb termék elöl</SelectItem>
+                      <SelectItem value="nev">Név szerint</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                    <Checkbox
+                      checked={csakVasarolt}
+                      onCheckedChange={(v) => setCsakVasarolt(v === true)}
+                    />
+                    Csak az időszakban vásárolt termékek
+                  </label>
+                </div>
 
                 {/* Termékek táblázat */}
                 {filteredProducts.length === 0 ? (
@@ -773,7 +917,9 @@ export default function TermekekPage() {
                           <TableHead>Kategória</TableHead>
                           <TableHead>Bolt</TableHead>
                           <TableHead>Ár</TableHead>
-                          <TableHead>Vonalkód</TableHead>
+                          <TableHead className="text-right">Költés</TableHead>
+                          <TableHead className="text-right">Vásárlás</TableHead>
+                          <TableHead className="text-right">Változás</TableHead>
                           <TableHead>Műveletek</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -785,6 +931,12 @@ export default function TermekekPage() {
                                 <div className="font-medium">{product.name}</div>
                                 {product.brand && (
                                   <div className="text-sm text-gray-500">{product.brand}</div>
+                                )}
+                                {product.barcode && (
+                                  <div className="flex items-center gap-1 text-xs text-gray-400">
+                                    <QrCode size={12} />
+                                    <span className="font-mono">{product.barcode}</span>
+                                  </div>
                                 )}
                               </div>
                             </TableCell>
@@ -812,16 +964,7 @@ export default function TermekekPage() {
                                 <span className="text-gray-400">-</span>
                               )}
                             </TableCell>
-                            <TableCell>
-                              {product.barcode ? (
-                                <div className="flex items-center gap-1">
-                                  <QrCode size={14} className="text-gray-400" />
-                                  <span className="text-sm font-mono">{product.barcode}</span>
-                                </div>
-                              ) : (
-                                <span className="text-gray-400">-</span>
-                              )}
-                            </TableCell>
+                            <KoltesCellak koltes={termekKoltese(product)} osszevetheto={idoszakAdat.napok !== null} />
                             <TableCell>
                               <div className="flex gap-1">
                                 <Button
@@ -951,5 +1094,53 @@ export default function TermekekPage() {
         )}
       </div>
     </div>
+  )
+}
+
+const forintRovid = (osszeg: number) =>
+  `${osszeg.toLocaleString('hu-HU', { maximumFractionDigits: 0 })} Ft`
+
+/** A termék-sor költés-, vásárlás- és változás-cellái az aktuális időszakra. */
+function KoltesCellak({ koltes, osszevetheto }: { koltes?: TermekKoltes; osszevetheto: boolean }) {
+  const ures = <span className="text-gray-400">-</span>
+  const valtozas = koltes?.valtozasSzazalek ?? null
+  return (
+    <>
+      <TableCell className="text-right">
+        {koltes && koltes.osszKoltes > 0 ? (
+          <div className="ml-auto w-28">
+            <div className="font-medium tabular-nums">{forintRovid(koltes.osszKoltes)}</div>
+            <div className="mt-1 flex items-center gap-1.5">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+                <div
+                  className="h-full rounded-full bg-teal-600"
+                  style={{ width: `${Math.min(100, Math.max(2, koltes.reszesedes))}%` }}
+                />
+              </div>
+              <span className="text-xs tabular-nums text-gray-500">
+                {koltes.reszesedes.toLocaleString('hu-HU', { maximumFractionDigits: 1 })}%
+              </span>
+            </div>
+          </div>
+        ) : ures}
+      </TableCell>
+      <TableCell className="text-right">
+        {koltes && koltes.vasarlasDb > 0 ? (
+          <div className="tabular-nums">
+            <div>{koltes.vasarlasDb}×</div>
+            <div className="text-xs text-gray-500">
+              {koltes.vasarlasHavonta.toLocaleString('hu-HU', { maximumFractionDigits: 1 })}×/hó
+            </div>
+          </div>
+        ) : ures}
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {!osszevetheto || valtozas === null ? ures : (
+          <span className={valtozas > 0 ? 'text-rose-700 font-medium' : valtozas < 0 ? 'text-emerald-700' : 'text-gray-600'}>
+            {valtozas > 0 ? '↑' : valtozas < 0 ? '↓' : ''} {Math.abs(Math.round(valtozas))}%
+          </span>
+        )}
+      </TableCell>
+    </>
   )
 }
